@@ -15,7 +15,7 @@ categories = ["command-line-utilities", "text-processing"]
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
-sha2 = "0.10"
+sha2 = "0.11"
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }
