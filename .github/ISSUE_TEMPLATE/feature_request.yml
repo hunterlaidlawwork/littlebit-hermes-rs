@@ -1,16 +1,41 @@
 name: Feature request
-description: Suggest an idea or improvement
-labels: [enhancement]
+description: Suggest a capability or an improvement
+title: "feat: "
+labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Problem
-      description: What are you trying to do that littlebit does not support yet?
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
     validations:
       required: true
   - type: textarea
-    id: solution
+    id: proposal
     attributes:
-      label: Proposed solution
-      description: How should it work? If it touches the abstain-first gates, say how mastery stays training-only.
+      label: What you would like
+      description: The behaviour or interface you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI
+        - library
+        - docs / templates
+        - CI / release
+        - skill / plugin
+        - other / not sure
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help build it?
+      options:
+        - label: I can open a pull request for this
+        - label: I can test a build

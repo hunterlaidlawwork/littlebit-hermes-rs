@@ -1,0 +1,53 @@
+name: Community
+
+on:
+  pull_request_target:
+    types: [opened]
+  pull_request:
+    types: [opened, edited, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  welcome:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request
+            const assoc = pr.author_association
+            if (!['FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER', 'NONE'].includes(assoc)) return
+            const body = [
+              `Thanks for the first PR, @${pr.user.login} — built by community, for community.`,
+              '',
+              'A maintainer will review. Before that, CI runs `cargo fmt`, `clippy -D warnings`, `tests`, `doc` and the DCO sign-off check;',
+              'please make sure each commit has `Signed-off-by:` (`git commit -s`).',
+              '',
+              'Docs: CONTRIBUTING.md (fork -> branch -> PR) and docs/COMMUNITY-LOOP.md (issues -> master brain -> PR -> release).'
+            ].join('\n')
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              body
+            })
+
+  title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Conventional Commit PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "PR title: $TITLE"
+          printf '%s' "$TITLE" | grep -qE '^(feat|fix|docs|chore|refactor|test|perf|build|ci|revert)(\([a-z0-9_.-]+\))?!?: .+' \
+            || { echo "PR title must be a Conventional Commit, e.g. 'feat(cli): add --limit to scan'"; exit 1; }

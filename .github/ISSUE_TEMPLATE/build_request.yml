@@ -1,0 +1,60 @@
+name: Build request
+description: Ask the community loop to build a fix, a feature or the next version
+title: "build: "
+labels: ["build-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Build requests are the community loop's input: `community-build scan` picks this issue up,
+        the master brain turns it into a plan, and the result arrives as a pull request and the
+        next tagged release. See `HOW-IT-WORKS.md` in `hermes-stack` for the full flow.
+  - type: textarea
+    id: build
+    attributes:
+      label: What should be built
+      description: One change per request, as small as possible.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: Who is blocked, and what this unblocks.
+    validations:
+      required: true
+  - type: input
+    id: base
+    attributes:
+      label: Base version or commit
+      description: Which release or commit this should build on (default - current main).
+      placeholder: "main"
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance check
+      description: The command or observable result that proves the build is good.
+      placeholder: |
+        cargo test green and --json prints ...
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target
+      options:
+        - all platforms
+        - Linux x86_64
+        - macOS
+        - Windows
+        - Android
+        - docs / no binary
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirm
+      options:
+        - label: This contains no secrets, tokens or private data
+          required: true
+        - label: I checked the open issues for a duplicate
+          required: true

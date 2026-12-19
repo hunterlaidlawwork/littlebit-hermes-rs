@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a security problem
-    url: https://github.com/Hermes-cli-rs/littlebit-hermes-rs/security/advisories/new
-    about: Report vulnerabilities privately, not in a public issue (see SECURITY.md).
+  - name: How the community loop works
+    url: https://github.com/Hermes-cli-rs/hermes-stack/blob/main/HOW-IT-WORKS.md
+    about: Issues and build requests -> master brain plan -> branch -> gated PR -> tagged release.
+  - name: Contributing guide — fork, branch, PR, DCO
+    url: https://github.com/Hermes-cli-rs/hermes-stack/blob/main/CONTRIBUTING.md
+    about: How to push commits and what CI checks before merge.
+  - name: Report a security problem privately
+    url: https://github.com/Hermes-cli-rs/hermes-stack/security/advisories/new
+    about: Please do not open public issues for vulnerabilities.

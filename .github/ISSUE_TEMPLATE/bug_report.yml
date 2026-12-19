@@ -1,47 +1,58 @@
 name: Bug report
-description: Something does not work as expected
-labels: [bug]
+description: Something is broken or behaves differently than documented
+title: "bug: "
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Found a security problem? Please do not open a public issue: use **Security → Report a vulnerability** (see SECURITY.md).
-        Please do not paste your own ledger entries, prompts or paths if you want to keep them private; a made-up example is fine.
-  - type: dropdown
-    id: version-kind
+        Thanks for reporting. Please include enough detail that someone else can reproduce it.
+        Do **not** paste secrets, tokens or private paths.
+  - type: textarea
+    id: what
     attributes:
-      label: Which version
-      options:
-        - Release binary (littlebit)
-        - Built from source
+      label: What happened
+      description: The actual behaviour, in a sentence or two.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands or clicks, in order.
+      placeholder: |
+        1. run `...`
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: The littlebit version
-      description: Output of `littlebit --version`
-      placeholder: littlebit 0.1.0
+      label: Version or commit
+      description: Output of `--version` or the commit you built.
+      placeholder: "0.1.0 / 4b1ce84"
     validations:
       required: true
-  - type: input
-    id: system
+  - type: dropdown
+    id: platform
     attributes:
-      label: System
-      description: Distribution, architecture, Rust version (when built from source), GPU if runtime is involved
-      placeholder: Ubuntu 24.04, x86_64, rustc 1.100.0, RTX 3060 Ti
-    validations:
-      required: true
-  - type: textarea
-    id: what-happened
-    attributes:
-      label: What happened
-      description: What you did, what you expected and what happened instead
-    validations:
-      required: true
+      label: Platform
+      options:
+        - Linux x86_64
+        - Linux arm64
+        - macOS
+        - Windows
+        - Android
+        - Other / not sure
   - type: textarea
     id: logs
     attributes:
-      label: Output
-      description: Terminal output of the failing command, for example `littlebit --root . packs verify` or `littlebit reflex evaluate --prompt "..."`
+      label: Logs or error output
+      description: Redact tokens, keys and personal paths.
       render: text
