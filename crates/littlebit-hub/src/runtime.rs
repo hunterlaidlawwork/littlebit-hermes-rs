@@ -52,11 +52,31 @@ fn save_state(project: &Path, st: &Json) {
     let _ = fs::rename(&tmp, &p);
 }
 
+#[cfg(not(windows))]
 pub fn pid_alive(pid: Option<i64>) -> bool {
     let Some(pid) = pid.filter(|p| *p > 0) else {
         return false;
     };
     Path::new(&format!("/proc/{pid}")).exists()
+}
+
+/// Windows liveness via `tasklist /FI "PID eq <pid>" /NH /FO CSV`. `tasklist` exits 0 and prints
+/// an `INFO:` line when nothing matches, so the quoted PID field is compared instead.
+#[cfg(windows)]
+pub fn pid_alive(pid: Option<i64>) -> bool {
+    let Some(pid) = pid.filter(|p| *p > 0) else {
+        return false;
+    };
+    let filter = format!("PID eq {pid}");
+    let Some(out) = hardware::run_tool("tasklist", &["/FI", &filter, "/NH", "/FO", "CSV"], 5000) else {
+        return false;
+    };
+    let want = pid.to_string();
+    out.lines().any(|line| {
+        let line = line.trim();
+        !line.starts_with("INFO:")
+            && line.split(',').nth(1).map(|f| f.trim().trim_matches('"') == want).unwrap_or(false)
+    })
 }
 
 /// Minimal HTTP GET against 127.0.0.1:port — enough for `/health` and `/v1/models`.
@@ -237,8 +257,40 @@ pub fn get_server_status(project: &Path, port: Option<u16>) -> Json {
     })
 }
 
+/// Terminate `pid` (plus its children on Windows). Unix keeps the existing `kill` (SIGTERM,
+/// escalated by `force_kill_pid`); Windows console processes ignore WM_CLOSE, so `taskkill /T /F`
+/// is the only reliable stop.
+#[cfg(not(windows))]
+pub(crate) fn terminate_pid(pid: i64) {
+    let _ = Command::new("kill").arg(pid.to_string()).status();
+}
+
+#[cfg(windows)]
+fn system_tool(name: &str) -> PathBuf {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
+    PathBuf::from(root).join("System32").join(format!("{name}.exe"))
+}
+
+#[cfg(windows)]
+pub(crate) fn terminate_pid(pid: i64) {
+    let _ = Command::new(system_tool("taskkill")).args(["/PID", &pid.to_string(), "/T", "/F"]).status();
+}
+
+/// Second escalation pass once the graceful window has elapsed.
+#[cfg(not(windows))]
+pub(crate) fn force_kill_pid(pid: i64) {
+    let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+}
+
+#[cfg(windows)]
+pub(crate) fn force_kill_pid(pid: i64) {
+    // `taskkill /T /F` is already the hard kill.
+    terminate_pid(pid);
+}
+
 /// `_reap_port`: kill orphaned `llama-server` processes bound to `port`. Identity is checked
 /// against `/proc/<pid>/exe`, so a shell whose command line merely mentions the port survives.
+#[cfg(not(windows))]
 pub fn reap_port(port: u16) -> bool {
     let Ok(rd) = fs::read_dir("/proc") else {
         return false;
@@ -284,6 +336,15 @@ pub fn reap_port(port: u16) -> bool {
     killed
 }
 
+/// Windows: no `/proc` to inspect each process's exe and argv, so an orphan carrying `--port`
+/// cannot be proven to be our `llama-server`; nothing is reaped here. Recorded servers are
+/// still stopped by `stop_server` (`taskkill /T /F`).
+#[cfg(windows)]
+pub fn reap_port(port: u16) -> bool {
+    let _ = port;
+    false
+}
+
 /// `stop_server`: stop only the recorded process when its recorded port matches this one,
 /// then reap an orphaned llama-server still bound to the port.
 pub fn stop_server(project: &Path, port: Option<u16>) -> Json {
@@ -294,13 +355,13 @@ pub fn stop_server(project: &Path, port: Option<u16>) -> Json {
     let stopped_pid = same_port(&srv, port) && pid_alive(pid);
     if same_port(&srv, port) && pid_alive(pid) {
         if let Some(pid) = pid {
-            let _ = Command::new("kill").arg(pid.to_string()).status();
+            terminate_pid(pid);
             let start = Instant::now();
             while start.elapsed() < Duration::from_millis(2500) && pid_alive(Some(pid)) {
                 std::thread::sleep(Duration::from_millis(100));
             }
             if pid_alive(Some(pid)) {
-                let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+                force_kill_pid(pid);
             }
         }
     }

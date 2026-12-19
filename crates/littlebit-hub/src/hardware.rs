@@ -73,6 +73,7 @@ fn count_linux_physical_cores(logical: i64) -> (i64, i64) {
     (phys, logical)
 }
 
+#[cfg(not(windows))]
 fn read_linux_cpu_info() -> (String, Vec<String>) {
     let mut model = String::new();
     let mut flags = Vec::new();
@@ -101,6 +102,7 @@ fn read_linux_cpu_info() -> (String, Vec<String>) {
     (model, flags)
 }
 
+#[cfg(not(windows))]
 fn read_linux_mem_mib() -> (i64, i64) {
     let mut total = 0i64;
     let mut avail = 0i64;
@@ -119,6 +121,108 @@ fn read_linux_mem_mib() -> (i64, i64) {
         }
     }
     (total, avail)
+}
+
+/// Windows CPU model and ISA flags: `PROCESSOR_IDENTIFIER` (set by Windows, e.g.
+/// "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel") plus runtime x86 feature detection,
+/// keeping the same flag names as the `/proc/cpuinfo` parser.
+#[cfg(windows)]
+fn read_linux_cpu_info() -> (String, Vec<String>) {
+    let model = std::env::var("PROCESSOR_IDENTIFIER")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| if cfg!(target_arch = "aarch64") { "aarch64 CPU".to_string() } else { "x86_64 CPU".to_string() });
+    let mut flags: Vec<String> = Vec::new();
+    #[cfg(target_arch = "x86_64")]
+    {
+        if std::arch::is_x86_feature_detected!("avx512f") {
+            flags.push("avx512f".to_string());
+        }
+        if std::arch::is_x86_feature_detected!("avx2") {
+            flags.push("avx2".to_string());
+        }
+        if std::arch::is_x86_feature_detected!("fma") {
+            flags.push("fma".to_string());
+        }
+        if std::arch::is_x86_feature_detected!("f16c") {
+            flags.push("f16c".to_string());
+        }
+        if std::arch::is_x86_feature_detected!("bmi2") {
+            flags.push("bmi2".to_string());
+        }
+        if std::arch::is_x86_feature_detected!("popcnt") {
+            flags.push("popcnt".to_string());
+        }
+    }
+    (model, flags)
+}
+
+/// Windows RAM: no `/proc/meminfo`; `wmic` gives total/free physical memory, and `(0, 0)` is the
+/// same fallback the `/proc/meminfo` reader returns when the source is missing.
+#[cfg(windows)]
+fn read_linux_mem_mib() -> (i64, i64) {
+    win_mem_mib().unwrap_or((0, 0))
+}
+
+/// Run a Windows system tool with a deadline; stdout on success, `None` on spawn failure,
+/// non-zero exit or timeout (the child is killed on timeout).
+#[cfg(windows)]
+pub(crate) fn run_tool(program: &str, args: &[&str], timeout_ms: u64) -> Option<String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = stdout.read_to_string(&mut s);
+        s
+    });
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Some(st),
+            Ok(None) if start.elapsed() < Duration::from_millis(timeout_ms) => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let out = reader.join().unwrap_or_default();
+    match status {
+        Some(st) if st.success() && !out.trim().is_empty() => Some(out),
+        _ => None,
+    }
+}
+
+/// Physical RAM `(total, available)` in MiB via `wmic` (values are KB → MiB). `None` when
+/// `wmic` is absent or fails (it is an optional component on newer Windows); callers keep
+/// their existing missing-data fallback.
+#[cfg(windows)]
+pub(crate) fn win_mem_mib() -> Option<(i64, i64)> {
+    let txt = run_tool("wmic", &["OS", "get", "TotalVisibleMemorySize,FreePhysicalMemory", "/Value"], 4000)?;
+    let mut total = None;
+    let mut avail = None;
+    for line in txt.lines() {
+        let line = line.trim();
+        if let Some(v) = line.strip_prefix("TotalVisibleMemorySize=") {
+            total = v.trim().parse::<i64>().ok().map(|kb| kb / 1024);
+        } else if let Some(v) = line.strip_prefix("FreePhysicalMemory=") {
+            avail = v.trim().parse::<i64>().ok().map(|kb| kb / 1024);
+        }
+    }
+    Some((total?, avail?))
 }
 
 fn probe_nvidia_gpu() -> (String, i64, i64) {

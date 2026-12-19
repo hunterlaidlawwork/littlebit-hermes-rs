@@ -125,6 +125,7 @@ fn next_free_port(used: &mut HashSet<u16>, start: u16) -> Result<u16, String> {
     Err(format!("no free TCP port available from {start} upward"))
 }
 
+#[cfg(not(windows))]
 fn read_meminfo() -> Option<(i64, i64)> {
     let txt = std::fs::read_to_string("/proc/meminfo").ok()?;
     let mut total = None;
@@ -138,6 +139,13 @@ fn read_meminfo() -> Option<(i64, i64)> {
         }
     }
     Some((total?, avail?))
+}
+
+/// Windows: no `/proc/meminfo`; read the same `(total, available)` MiB via the hardware probe,
+/// or `None` when `wmic` is unavailable so `memory_check` keeps its "budget not verified" path.
+#[cfg(windows)]
+fn read_meminfo() -> Option<(i64, i64)> {
+    crate::hardware::win_mem_mib()
 }
 
 fn read_nvidia() -> Option<(String, i64)> {
@@ -325,13 +333,13 @@ fn kill_pid(pid: i64) -> bool {
     if !runtime::pid_alive(Some(pid)) {
         return false;
     }
-    let _ = Command::new("kill").arg(pid.to_string()).status();
+    runtime::terminate_pid(pid);
     let start = Instant::now();
     while start.elapsed() < Duration::from_millis(2500) && runtime::pid_alive(Some(pid)) {
         std::thread::sleep(Duration::from_millis(100));
     }
     if runtime::pid_alive(Some(pid)) {
-        let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+        runtime::force_kill_pid(pid);
         let start = Instant::now();
         while start.elapsed() < Duration::from_millis(800) && runtime::pid_alive(Some(pid)) {
             std::thread::sleep(Duration::from_millis(50));
